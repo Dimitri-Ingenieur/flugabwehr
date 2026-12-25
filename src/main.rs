@@ -1,6 +1,7 @@
 use macroquad::prelude::*;
 
 mod game;
+mod render;
 
 fn window_conf() -> Conf {
     Conf {
@@ -14,8 +15,11 @@ fn window_conf() -> Conf {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    let mut game = game::Game::new(1);
     loop {
-        clear_background(BLACK);
+        let dt = game::clamp_dt(get_frame_time());
+        game.update(dt, game::InputState::default());
+        render::draw(&game);
         next_frame().await;
     }
 }
