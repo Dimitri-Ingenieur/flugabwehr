@@ -8,6 +8,11 @@ pub const BARREL_LEN: f32 = 54.0;
 pub const AIM_LIMIT: f32 = 1.3962634;
 pub const ROT_SPEED: f32 = 2.6179939;
 pub const DT_MAX: f32 = 0.05;
+pub const FIRE_COOLDOWN: f32 = 0.18;
+pub const BULLET_SPEED: f32 = 700.0;
+pub const BULLET_RADIUS: f32 = 5.0;
+pub const OFFSCREEN_MARGIN: f32 = 20.0;
+pub const MUZZLE_FLASH_TIME: f32 = 0.06;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec2 {
@@ -114,11 +119,20 @@ pub struct InputState {
     pub fire: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bullet {
+    pub pos: Vec2,
+    pub vel: Vec2,
+}
+
 #[derive(Debug)]
 pub struct Game {
     pub mode: Mode,
     pub aim: f32,
     pub rng: Rng,
+    pub cooldown: f32,
+    pub muzzle_flash: f32,
+    pub bullets: Vec<Bullet>,
 }
 
 impl Game {
@@ -127,10 +141,14 @@ impl Game {
             mode: Mode::Playing,
             aim: 0.0,
             rng: Rng::new(seed),
+            cooldown: 0.0,
+            muzzle_flash: 0.0,
+            bullets: Vec::new(),
         }
     }
 
     pub fn update(&mut self, dt: f32, input: InputState) {
+        self.muzzle_flash = (self.muzzle_flash - dt).max(0.0);
         if self.mode != Mode::Playing {
             return;
         }
@@ -140,6 +158,26 @@ impl Game {
             _ => {}
         }
         self.aim = self.aim.clamp(-AIM_LIMIT, AIM_LIMIT);
+
+        self.cooldown = (self.cooldown - dt).max(0.0);
+        if input.fire && self.cooldown == 0.0 {
+            self.bullets.push(Bullet {
+                pos: self.muzzle_pos(),
+                vel: self.aim_dir() * BULLET_SPEED,
+            });
+            self.cooldown = FIRE_COOLDOWN;
+            self.muzzle_flash = MUZZLE_FLASH_TIME;
+        }
+
+        for b in &mut self.bullets {
+            b.pos = b.pos + b.vel * dt;
+        }
+        self.bullets.retain(|b| {
+            b.pos.x >= -OFFSCREEN_MARGIN
+                && b.pos.x <= VIEW_W + OFFSCREEN_MARGIN
+                && b.pos.y >= -OFFSCREEN_MARGIN
+                && b.pos.y <= VIEW_H + OFFSCREEN_MARGIN
+        });
     }
 
     pub fn aim_dir(&self) -> Vec2 {
@@ -247,5 +285,67 @@ mod tests {
         assert_eq!(clamp_dt(0.0), 0.0);
         assert_eq!(clamp_dt(-1.0), 0.0);
         assert_eq!(clamp_dt(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn fire_spawns_bullet_at_muzzle_when_playing() {
+        let mut g = Game::new(1);
+        g.update(0.01, InputState { fire: true, ..Default::default() });
+        assert_eq!(g.bullets.len(), 1);
+        let moved = g.bullets[0].pos.dist_sq(g.muzzle_pos()).sqrt();
+        assert!((moved - BULLET_SPEED * 0.01).abs() < 1e-2);
+        let vel = g.bullets[0].vel;
+        assert!((vel.length() - BULLET_SPEED).abs() < 1e-3);
+        assert!(vel.x.abs() < 1e-5 && vel.y < 0.0);
+        assert!((g.muzzle_flash - MUZZLE_FLASH_TIME).abs() < 1e-6);
+    }
+
+    #[test]
+    fn no_fire_without_space_and_no_fire_in_game_over() {
+        let mut g = Game::new(1);
+        g.update(0.1, InputState::default());
+        assert!(g.bullets.is_empty());
+        g.mode = Mode::GameOver;
+        g.aim = 0.2;
+        g.update(0.1, InputState { rotate_right: true, fire: true, ..Default::default() });
+        assert!(g.bullets.is_empty());
+        assert_eq!(g.aim, 0.2);
+    }
+
+    #[test]
+    fn holding_fire_uses_cooldown_not_one_bullet_per_frame() {
+        let mut g = Game::new(1);
+        for _ in 0..6 {
+            g.update(0.1, InputState { fire: true, ..Default::default() });
+        }
+        assert_eq!(g.bullets.len(), 3); // Schüsse in Frame 1, 3 und 5
+    }
+
+    #[test]
+    fn bullet_moves_and_despawns_offscreen() {
+        let mut g = Game::new(1);
+        g.update(0.01, InputState { fire: true, ..Default::default() });
+        let before = g.bullets[0].pos;
+        let vel = g.bullets[0].vel;
+        g.update(0.1, InputState::default());
+        assert_eq!(g.bullets.len(), 1);
+        assert!((g.bullets[0].pos - (before + vel * 0.1)).length() < 1e-3);
+
+        let mut g = Game::new(1);
+        g.bullets.push(Bullet { pos: Vec2::new(VIEW_W + 19.0, 100.0), vel: Vec2::new(100.0, 0.0) });
+        g.bullets.push(Bullet { pos: Vec2::new(480.0, -19.0), vel: Vec2::new(0.0, -100.0) });
+        g.update(0.1, InputState::default());
+        assert!(g.bullets.is_empty());
+    }
+
+    #[test]
+    fn muzzle_flash_decays() {
+        let mut g = Game::new(1);
+        g.update(0.01, InputState { fire: true, ..Default::default() });
+        assert!((g.muzzle_flash - MUZZLE_FLASH_TIME).abs() < 1e-6);
+        g.update(0.03, InputState::default());
+        assert!((g.muzzle_flash - (MUZZLE_FLASH_TIME - 0.03)).abs() < 1e-6);
+        g.update(0.1, InputState::default());
+        assert_eq!(g.muzzle_flash, 0.0);
     }
 }
