@@ -270,7 +270,7 @@ impl Game {
         for p in &mut self.planes {
             p.pos.y += p.speed * dt;
         }
-        self.handle_collisions();
+        self.handle_collisions(dt);
         self.handle_landings();
     }
 
@@ -292,14 +292,25 @@ impl Game {
         }
     }
 
-    fn handle_collisions(&mut self) {
+    fn handle_collisions(&mut self, dt: f32) {
         let hit_radius = BULLET_RADIUS + PLANE_HIT_RADIUS;
         let hit_radius_sq = hit_radius * hit_radius;
         let mut bullets_hit = vec![false; self.bullets.len()];
         let mut planes_hit = vec![false; self.planes.len()];
         for (bi, bullet) in self.bullets.iter().enumerate() {
             for (pi, plane) in self.planes.iter().enumerate() {
-                if !planes_hit[pi] && bullet.pos.dist_sq(plane.pos) <= hit_radius_sq {
+                if planes_hit[pi] {
+                    continue;
+                }
+                // Swept circle test over the clamped frame's relative motion. The
+                // bullet's position relative to the plane moves from `rel_start`
+                // (pre-move) to `rel_end` (post-move); both are reconstructed from the
+                // velocities, so a freshly fired bullet starts at the muzzle and a
+                // freshly spawned plane at its spawn point.
+                let rel_end = bullet.pos - plane.pos;
+                let rel_step = (bullet.vel - Vec2::new(0.0, plane.speed)) * dt;
+                let rel_start = rel_end - rel_step;
+                if segment_dist_sq(rel_start, rel_end) <= hit_radius_sq {
                     bullets_hit[bi] = true;
                     planes_hit[pi] = true;
                     break;
@@ -367,6 +378,18 @@ impl Game {
     pub fn muzzle_pos(&self) -> Vec2 {
         CANNON_PIVOT + self.aim_dir() * (BARREL_LEN + 4.0)
     }
+}
+
+// Squared minimum distance from the origin to the segment [start, end].
+fn segment_dist_sq(start: Vec2, end: Vec2) -> f32 {
+    let d = end - start;
+    let len_sq = d.length_sq();
+    let t = if len_sq > 0.0 {
+        (-(start.x * d.x + start.y * d.y) / len_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (start + d * t).dist_sq(Vec2::new(0.0, 0.0))
 }
 
 pub fn clamp_dt(dt: f32) -> f32 {
@@ -475,6 +498,7 @@ mod tests {
         assert_eq!(clamp_dt(0.0), 0.0);
         assert_eq!(clamp_dt(-1.0), 0.0);
         assert_eq!(clamp_dt(f32::NAN), 0.0);
+        assert_eq!(clamp_dt(f32::INFINITY), 0.0);
     }
 
     #[test]
@@ -753,6 +777,75 @@ mod tests {
         assert_eq!(g.score, HIT_SCORE);
         assert!(g.planes.is_empty());
         assert!(g.bullets.is_empty());
+    }
+
+    #[test]
+    fn off_center_bullet_hits_moving_plane_at_max_frame_step() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        // Plane moves 280 px/s down (14 px/frame) and bullet 700 px/s up (35 px/frame),
+        // so relative displacement is 49 px. Relative to the plane the bullet goes from
+        // (10, +24.5) to (10, -24.5): both endpoints are ~26.46 px from the centre,
+        // but the swept path passes 10 px away and must count as a hit.
+        let plane_before = Vec2::new(500.0, 286.0);
+        let bullet_before = Vec2::new(510.0, 310.5);
+        let plane_after = Vec2::new(500.0, 286.0 + 280.0 * DT_MAX);
+        let bullet_after = Vec2::new(510.0, 310.5 - BULLET_SPEED * DT_MAX);
+        let hit_radius = BULLET_RADIUS + PLANE_HIT_RADIUS;
+        assert!((bullet_before - plane_before).length() > hit_radius);
+        assert!((bullet_after - plane_after).length() > hit_radius);
+        g.planes.push(Plane { pos: plane_before, speed: 280.0 });
+        g.bullets.push(Bullet { pos: bullet_before, vel: Vec2::new(0.0, -BULLET_SPEED) });
+        g.update(DT_MAX, InputState::default());
+        assert_eq!(g.score, HIT_SCORE);
+        assert!(g.planes.is_empty());
+        assert!(g.bullets.is_empty());
+        assert_eq!(g.particles.len(), EXPLOSION_PARTICLES);
+        for p in &g.particles {
+            assert!((p.pos - plane_after).length() < 1e-2);
+        }
+    }
+
+    #[test]
+    fn lateral_offset_bullet_misses_at_max_frame_step() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        // Same relative motion as the off-center hit above, shifted to a 26 px lateral
+        // offset: the closest swept approach is 26 px > 25 px, so no hit.
+        g.planes.push(Plane { pos: Vec2::new(500.0, 286.0), speed: 280.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(526.0, 310.5), vel: Vec2::new(0.0, -BULLET_SPEED) });
+        g.update(DT_MAX, InputState::default());
+        assert_eq!(g.score, 0);
+        assert_eq!(g.planes.len(), 1);
+        assert_eq!(g.bullets.len(), 1);
+        assert!(g.particles.is_empty());
+    }
+
+    #[test]
+    fn freshly_fired_point_blank_bullet_hits_in_same_frame() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        let muzzle = g.muzzle_pos();
+        assert_eq!(muzzle, Vec2::new(480.0, 590.0));
+        // Freshly fired bullet starts at the muzzle and moves up 35 px in one DT_MAX
+        // frame. The plane sits 10 px to the side: relative positions go from
+        // (-10, +24.5) to (-10, -24.5), so both endpoints are ~26.46 px away and only
+        // the swept path (10 px from centre) catches the crossing.
+        let plane_before = Vec2::new(muzzle.x + 10.0, muzzle.y - 24.5);
+        let plane_after = Vec2::new(plane_before.x, plane_before.y + 280.0 * DT_MAX);
+        let bullet_after = Vec2::new(muzzle.x, muzzle.y - BULLET_SPEED * DT_MAX);
+        let hit_radius = BULLET_RADIUS + PLANE_HIT_RADIUS;
+        assert!((muzzle - plane_before).length() > hit_radius);
+        assert!((bullet_after - plane_after).length() > hit_radius);
+        g.planes.push(Plane { pos: plane_before, speed: 280.0 });
+        g.update(DT_MAX, InputState { fire: true, ..Default::default() });
+        assert_eq!(g.score, HIT_SCORE);
+        assert!(g.planes.is_empty());
+        assert!(g.bullets.is_empty());
+        assert_eq!(g.particles.len(), EXPLOSION_PARTICLES);
+        for p in &g.particles {
+            assert!((p.pos - plane_after).length() < 1e-2);
+        }
     }
 
     #[test]
