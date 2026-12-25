@@ -52,10 +52,14 @@ impl Vec2 {
         Self { x, y }
     }
 
+    // Part of the Vec2 API; exercised by unit tests, so only unused in non-test builds.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn length(self) -> f32 {
         self.length_sq().sqrt()
     }
 
+    // Part of the Vec2 API; exercised by unit tests, so only unused in non-test builds.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn length_sq(self) -> f32 {
         self.x * self.x + self.y * self.y
     }
