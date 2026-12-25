@@ -54,13 +54,7 @@ fn draw_sky() {
     for i in 0..SKY_BANDS {
         let t = (i as f32 + 0.5) / SKY_BANDS as f32;
         // The extra pixel overlaps the next band so no seams appear.
-        draw_rectangle(
-            0.0,
-            i as f32 * band_h,
-            VIEW_W,
-            band_h + 1.0,
-            sky_color(t),
-        );
+        draw_rectangle(0.0, i as f32 * band_h, VIEW_W, band_h + 1.0, sky_color(t));
     }
 }
 
@@ -145,12 +139,7 @@ fn draw_plane(pos: crate::game::Vec2) {
         );
     }
     draw_rectangle(c.x - 8.0, c.y - 16.0, 16.0, 26.0, OUTLINE);
-    draw_triangle(
-        at(-8.0, 8.0),
-        at(8.0, 8.0),
-        at(0.0, PLANE_HALF_H),
-        OUTLINE,
-    );
+    draw_triangle(at(-8.0, 8.0), at(8.0, 8.0), at(0.0, PLANE_HALF_H), OUTLINE);
 
     // Bright frontal silhouette: symmetric wings, centered fuselage, nose down.
     fill_quad(
@@ -275,10 +264,20 @@ fn draw_muzzle_flash(game: &Game) {
     let dir = Vec2::new(game.aim_dir().x, game.aim_dir().y);
     let perp = Vec2::new(-dir.y, dir.x) * 5.0;
 
-    draw_circle(m.x, m.y, 4.0 + 9.0 * frac, Color::new(1.0, 0.86, 0.35, 0.35 * frac));
+    draw_circle(
+        m.x,
+        m.y,
+        4.0 + 9.0 * frac,
+        Color::new(1.0, 0.86, 0.35, 0.35 * frac),
+    );
     let tip = m + dir * (4.0 + 14.0 * frac);
     draw_triangle(m + perp, m - perp, tip, Color::new(1.0, 0.93, 0.65, frac));
-    draw_circle(m.x, m.y, 1.5 + 4.0 * frac, Color::new(1.0, 0.98, 0.86, frac));
+    draw_circle(
+        m.x,
+        m.y,
+        1.5 + 4.0 * frac,
+        Color::new(1.0, 0.98, 0.86, frac),
+    );
 }
 
 fn draw_landing_flash(game: &Game) {
@@ -291,7 +290,13 @@ fn draw_landing_flash(game: &Game) {
 
 fn draw_hud(game: &Game) {
     let score_text = format!("PUNKTE: {}", game.score);
-    draw_text_shadowed(&score_text, HUD_MARGIN, HUD_BASELINE_Y, HUD_FONT_SIZE, HUD_TEXT);
+    draw_text_shadowed(
+        &score_text,
+        HUD_MARGIN,
+        HUD_BASELINE_Y,
+        HUD_FONT_SIZE,
+        HUD_TEXT,
+    );
 
     let landings_text = format!("LANDUNGEN: {}/3", game.landed);
     let landings_width = measure_text(&landings_text, None, HUD_FONT_SIZE, 1.0).width;

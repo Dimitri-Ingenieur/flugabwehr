@@ -103,7 +103,11 @@ pub struct Rng {
 impl Rng {
     pub fn new(seed: u64) -> Self {
         let state = seed ^ 0x9E37_79B9_7F4A_7C15;
-        let state = if state == 0 { 0x9E37_79B9_7F4A_7C15 } else { state };
+        let state = if state == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            state
+        };
         Self { state }
     }
 
@@ -457,15 +461,28 @@ mod tests {
 
     #[test]
     fn aim_rotates_and_clamps() {
-        let right = InputState { rotate_right: true, ..Default::default() };
-        let left = InputState { rotate_left: true, ..Default::default() };
+        let right = InputState {
+            rotate_right: true,
+            ..Default::default()
+        };
+        let left = InputState {
+            rotate_left: true,
+            ..Default::default()
+        };
         let mut g = Game::new(1);
         g.update(0.1, right);
         assert!((g.aim - ROT_SPEED * 0.1).abs() < 1e-5);
         let before = g.aim;
         g.update(0.0, right);
         assert_eq!(g.aim, before);
-        g.update(0.1, InputState { rotate_left: true, rotate_right: true, ..Default::default() });
+        g.update(
+            0.1,
+            InputState {
+                rotate_left: true,
+                rotate_right: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.aim, before);
         g.update(1.0, right);
         assert_eq!(g.aim, AIM_LIMIT);
@@ -504,7 +521,13 @@ mod tests {
     #[test]
     fn fire_spawns_bullet_at_muzzle_when_playing() {
         let mut g = Game::new(1);
-        g.update(0.01, InputState { fire: true, ..Default::default() });
+        g.update(
+            0.01,
+            InputState {
+                fire: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.bullets.len(), 1);
         let moved = g.bullets[0].pos.dist_sq(g.muzzle_pos()).sqrt();
         assert!((moved - BULLET_SPEED * 0.01).abs() < 1e-2);
@@ -521,7 +544,14 @@ mod tests {
         assert!(g.bullets.is_empty());
         g.mode = Mode::GameOver;
         g.aim = 0.2;
-        g.update(0.1, InputState { rotate_right: true, fire: true, ..Default::default() });
+        g.update(
+            0.1,
+            InputState {
+                rotate_right: true,
+                fire: true,
+                ..Default::default()
+            },
+        );
         assert!(g.bullets.is_empty());
         assert_eq!(g.aim, 0.2);
     }
@@ -530,7 +560,13 @@ mod tests {
     fn holding_fire_uses_cooldown_not_one_bullet_per_frame() {
         let mut g = Game::new(1);
         for _ in 0..6 {
-            g.update(0.1, InputState { fire: true, ..Default::default() });
+            g.update(
+                0.1,
+                InputState {
+                    fire: true,
+                    ..Default::default()
+                },
+            );
         }
         assert_eq!(g.bullets.len(), 3); // Schüsse in Frame 1, 3 und 5
     }
@@ -538,7 +574,13 @@ mod tests {
     #[test]
     fn bullet_moves_and_despawns_offscreen() {
         let mut g = Game::new(1);
-        g.update(0.01, InputState { fire: true, ..Default::default() });
+        g.update(
+            0.01,
+            InputState {
+                fire: true,
+                ..Default::default()
+            },
+        );
         let before = g.bullets[0].pos;
         let vel = g.bullets[0].vel;
         g.update(0.1, InputState::default());
@@ -546,8 +588,14 @@ mod tests {
         assert!((g.bullets[0].pos - (before + vel * 0.1)).length() < 1e-3);
 
         let mut g = Game::new(1);
-        g.bullets.push(Bullet { pos: Vec2::new(VIEW_W + 19.0, 100.0), vel: Vec2::new(100.0, 0.0) });
-        g.bullets.push(Bullet { pos: Vec2::new(480.0, -19.0), vel: Vec2::new(0.0, -100.0) });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(VIEW_W + 19.0, 100.0),
+            vel: Vec2::new(100.0, 0.0),
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(480.0, -19.0),
+            vel: Vec2::new(0.0, -100.0),
+        });
         g.update(0.1, InputState::default());
         assert!(g.bullets.is_empty());
     }
@@ -555,7 +603,13 @@ mod tests {
     #[test]
     fn muzzle_flash_decays() {
         let mut g = Game::new(1);
-        g.update(0.01, InputState { fire: true, ..Default::default() });
+        g.update(
+            0.01,
+            InputState {
+                fire: true,
+                ..Default::default()
+            },
+        );
         assert!((g.muzzle_flash - MUZZLE_FLASH_TIME).abs() < 1e-6);
         g.update(0.03, InputState::default());
         assert!((g.muzzle_flash - (MUZZLE_FLASH_TIME - 0.03)).abs() < 1e-6);
@@ -615,7 +669,10 @@ mod tests {
     fn plane_lands_at_ground_removed_and_counted() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(300.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+        g.planes.push(Plane {
+            pos: Vec2::new(300.0, GROUND_Y - PLANE_HALF_H - 0.5),
+            speed: 100.0,
+        });
         g.update(0.02, InputState::default());
         assert!(g.planes.is_empty());
         assert_eq!(g.landed, 1);
@@ -627,7 +684,10 @@ mod tests {
     fn plane_above_ground_keeps_falling() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(300.0, 100.0), speed: 50.0 });
+        g.planes.push(Plane {
+            pos: Vec2::new(300.0, 100.0),
+            speed: 50.0,
+        });
         g.update(0.05, InputState::default());
         assert_eq!(g.planes.len(), 1);
         assert_eq!(g.landed, 0);
@@ -639,10 +699,20 @@ mod tests {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
         for expected in 1..=3 {
-            g.planes.push(Plane { pos: Vec2::new(300.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+            g.planes.push(Plane {
+                pos: Vec2::new(300.0, GROUND_Y - PLANE_HALF_H - 0.5),
+                speed: 100.0,
+            });
             g.update(0.02, InputState::default());
             assert_eq!(g.landed, expected);
-            assert_eq!(g.mode, if expected < 3 { Mode::Playing } else { Mode::GameOver });
+            assert_eq!(
+                g.mode,
+                if expected < 3 {
+                    Mode::Playing
+                } else {
+                    Mode::GameOver
+                }
+            );
         }
     }
 
@@ -651,8 +721,14 @@ mod tests {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
         g.landed = 2;
-        g.planes.push(Plane { pos: Vec2::new(200.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
-        g.planes.push(Plane { pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+        g.planes.push(Plane {
+            pos: Vec2::new(200.0, GROUND_Y - PLANE_HALF_H - 0.5),
+            speed: 100.0,
+        });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H - 0.5),
+            speed: 100.0,
+        });
         g.update(0.02, InputState::default());
         assert_eq!(g.landed, 3);
         assert_eq!(g.mode, Mode::GameOver);
@@ -668,9 +744,22 @@ mod tests {
         g.spawn_timer = 0.5;
         g.cooldown = 0.1;
         g.landing_flash = LANDING_FLASH_TIME;
-        g.planes.push(Plane { pos: Vec2::new(300.0, 100.0), speed: 100.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(400.0, 200.0), vel: Vec2::new(0.0, -700.0) });
-        g.update(0.1, InputState { rotate_right: true, fire: true, ..Default::default() });
+        g.planes.push(Plane {
+            pos: Vec2::new(300.0, 100.0),
+            speed: 100.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(400.0, 200.0),
+            vel: Vec2::new(0.0, -700.0),
+        });
+        g.update(
+            0.1,
+            InputState {
+                rotate_right: true,
+                fire: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.aim, 0.0);
         assert_eq!(g.elapsed, 1.0);
         assert_eq!(g.spawn_timer, 0.5);
@@ -685,7 +774,14 @@ mod tests {
     fn restart_clears_state_and_resumes() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.update(0.1, InputState { rotate_right: true, fire: true, ..Default::default() });
+        g.update(
+            0.1,
+            InputState {
+                rotate_right: true,
+                fire: true,
+                ..Default::default()
+            },
+        );
         g.landed = 3;
         g.mode = Mode::GameOver;
         g.landing_flash = 0.3;
@@ -708,8 +804,14 @@ mod tests {
     fn bullet_hits_plane_scores_and_spawns_particles() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(500.0, 300.0), vel: Vec2::new(0.0, 0.0) });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, 300.0),
+            speed: 0.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(500.0, 300.0),
+            vel: Vec2::new(0.0, 0.0),
+        });
         g.update(0.01, InputState::default());
         assert!(g.planes.is_empty());
         assert!(g.bullets.is_empty());
@@ -730,8 +832,14 @@ mod tests {
     fn non_overlapping_bullet_misses() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(500.0, 340.0), vel: Vec2::new(0.0, 0.0) });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, 300.0),
+            speed: 0.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(500.0, 340.0),
+            vel: Vec2::new(0.0, 0.0),
+        });
         g.update(0.01, InputState::default());
         assert_eq!(g.score, 0);
         assert_eq!(g.planes.len(), 1);
@@ -743,9 +851,18 @@ mod tests {
     fn one_plane_only_scores_once_with_two_bullets() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(500.0, 300.0), vel: Vec2::new(0.0, 0.0) });
-        g.bullets.push(Bullet { pos: Vec2::new(500.0, 300.0), vel: Vec2::new(0.0, 0.0) });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, 300.0),
+            speed: 0.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(500.0, 300.0),
+            vel: Vec2::new(0.0, 0.0),
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(500.0, 300.0),
+            vel: Vec2::new(0.0, 0.0),
+        });
         g.update(0.01, InputState::default());
         assert_eq!(g.score, HIT_SCORE);
         assert!(g.planes.is_empty());
@@ -757,8 +874,14 @@ mod tests {
     fn hit_takes_priority_over_landing_in_same_frame() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H), speed: 0.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H), vel: Vec2::new(0.0, 0.0) });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H),
+            speed: 0.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H),
+            vel: Vec2::new(0.0, 0.0),
+        });
         g.update(0.01, InputState::default());
         assert_eq!(g.score, HIT_SCORE);
         assert_eq!(g.landed, 0);
@@ -771,8 +894,14 @@ mod tests {
     fn hit_detected_at_max_frame_step() {
         let mut g = Game::new(1);
         g.spawn_timer = 1000.0;
-        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(500.0, 358.0), vel: Vec2::new(0.0, -BULLET_SPEED) });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, 300.0),
+            speed: 0.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(500.0, 358.0),
+            vel: Vec2::new(0.0, -BULLET_SPEED),
+        });
         g.update(DT_MAX, InputState::default());
         assert_eq!(g.score, HIT_SCORE);
         assert!(g.planes.is_empty());
@@ -794,8 +923,14 @@ mod tests {
         let hit_radius = BULLET_RADIUS + PLANE_HIT_RADIUS;
         assert!((bullet_before - plane_before).length() > hit_radius);
         assert!((bullet_after - plane_after).length() > hit_radius);
-        g.planes.push(Plane { pos: plane_before, speed: 280.0 });
-        g.bullets.push(Bullet { pos: bullet_before, vel: Vec2::new(0.0, -BULLET_SPEED) });
+        g.planes.push(Plane {
+            pos: plane_before,
+            speed: 280.0,
+        });
+        g.bullets.push(Bullet {
+            pos: bullet_before,
+            vel: Vec2::new(0.0, -BULLET_SPEED),
+        });
         g.update(DT_MAX, InputState::default());
         assert_eq!(g.score, HIT_SCORE);
         assert!(g.planes.is_empty());
@@ -812,8 +947,14 @@ mod tests {
         g.spawn_timer = 1000.0;
         // Same relative motion as the off-center hit above, shifted to a 26 px lateral
         // offset: the closest swept approach is 26 px > 25 px, so no hit.
-        g.planes.push(Plane { pos: Vec2::new(500.0, 286.0), speed: 280.0 });
-        g.bullets.push(Bullet { pos: Vec2::new(526.0, 310.5), vel: Vec2::new(0.0, -BULLET_SPEED) });
+        g.planes.push(Plane {
+            pos: Vec2::new(500.0, 286.0),
+            speed: 280.0,
+        });
+        g.bullets.push(Bullet {
+            pos: Vec2::new(526.0, 310.5),
+            vel: Vec2::new(0.0, -BULLET_SPEED),
+        });
         g.update(DT_MAX, InputState::default());
         assert_eq!(g.score, 0);
         assert_eq!(g.planes.len(), 1);
@@ -837,8 +978,17 @@ mod tests {
         let hit_radius = BULLET_RADIUS + PLANE_HIT_RADIUS;
         assert!((muzzle - plane_before).length() > hit_radius);
         assert!((bullet_after - plane_after).length() > hit_radius);
-        g.planes.push(Plane { pos: plane_before, speed: 280.0 });
-        g.update(DT_MAX, InputState { fire: true, ..Default::default() });
+        g.planes.push(Plane {
+            pos: plane_before,
+            speed: 280.0,
+        });
+        g.update(
+            DT_MAX,
+            InputState {
+                fire: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(g.score, HIT_SCORE);
         assert!(g.planes.is_empty());
         assert!(g.bullets.is_empty());
