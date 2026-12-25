@@ -25,6 +25,8 @@ pub const FALL_SPEED_RAMP: f32 = 2.5;
 pub const FALL_SPEED_JITTER: f32 = 15.0;
 pub const FALL_SPEED_MIN: f32 = 90.0;
 pub const FALL_SPEED_MAX: f32 = 280.0;
+pub const LANDINGS_TO_END: u32 = 3;
+pub const LANDING_FLASH_TIME: f32 = 0.35;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec2 {
@@ -154,6 +156,8 @@ pub struct Game {
     pub elapsed: f32,
     pub spawn_timer: f32,
     pub planes: Vec<Plane>,
+    pub landed: u32,
+    pub landing_flash: f32,
 }
 
 impl Game {
@@ -168,11 +172,18 @@ impl Game {
             elapsed: 0.0,
             spawn_timer: 0.0,
             planes: Vec::new(),
+            landed: 0,
+            landing_flash: 0.0,
         }
+    }
+
+    pub fn restart(&mut self, seed: u64) {
+        *self = Game::new(seed);
     }
 
     pub fn update(&mut self, dt: f32, input: InputState) {
         self.muzzle_flash = (self.muzzle_flash - dt).max(0.0);
+        self.landing_flash = (self.landing_flash - dt).max(0.0);
         if self.mode != Mode::Playing {
             return;
         }
@@ -221,6 +232,25 @@ impl Game {
         for p in &mut self.planes {
             p.pos.y += p.speed * dt;
         }
+        self.handle_landings();
+    }
+
+    fn handle_landings(&mut self) {
+        let mut planes = std::mem::take(&mut self.planes);
+        planes.retain(|p| {
+            if p.pos.y + PLANE_HALF_H < GROUND_Y {
+                return true;
+            }
+            if self.mode == Mode::Playing {
+                self.landed = (self.landed + 1).min(LANDINGS_TO_END);
+                self.landing_flash = LANDING_FLASH_TIME;
+                if self.landed >= LANDINGS_TO_END {
+                    self.mode = Mode::GameOver;
+                }
+            }
+            false
+        });
+        self.planes = planes;
     }
 
     pub fn aim_dir(&self) -> Vec2 {
@@ -448,5 +478,98 @@ mod tests {
             assert!((PLANE_SPAWN_X_MIN..=PLANE_SPAWN_X_MAX).contains(&p.pos.x));
             assert!((FALL_SPEED_MIN..=FALL_SPEED_MAX).contains(&p.speed));
         }
+    }
+
+    #[test]
+    fn plane_lands_at_ground_removed_and_counted() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(300.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+        g.update(0.02, InputState::default());
+        assert!(g.planes.is_empty());
+        assert_eq!(g.landed, 1);
+        assert_eq!(g.landing_flash, LANDING_FLASH_TIME);
+        assert_eq!(g.mode, Mode::Playing);
+    }
+
+    #[test]
+    fn plane_above_ground_keeps_falling() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(300.0, 100.0), speed: 50.0 });
+        g.update(0.05, InputState::default());
+        assert_eq!(g.planes.len(), 1);
+        assert_eq!(g.landed, 0);
+        assert!((g.planes[0].pos.y - 102.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn third_landing_ends_game() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        for expected in 1..=3 {
+            g.planes.push(Plane { pos: Vec2::new(300.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+            g.update(0.02, InputState::default());
+            assert_eq!(g.landed, expected);
+            assert_eq!(g.mode, if expected < 3 { Mode::Playing } else { Mode::GameOver });
+        }
+    }
+
+    #[test]
+    fn multiple_landings_same_frame_never_exceed_three() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.landed = 2;
+        g.planes.push(Plane { pos: Vec2::new(200.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+        g.planes.push(Plane { pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H - 0.5), speed: 100.0 });
+        g.update(0.02, InputState::default());
+        assert_eq!(g.landed, 3);
+        assert_eq!(g.mode, Mode::GameOver);
+        assert_eq!(g.landing_flash, LANDING_FLASH_TIME);
+    }
+
+    #[test]
+    fn game_over_freezes_world_and_ignores_input() {
+        let mut g = Game::new(1);
+        g.mode = Mode::GameOver;
+        g.aim = 0.0;
+        g.elapsed = 1.0;
+        g.spawn_timer = 0.5;
+        g.cooldown = 0.1;
+        g.landing_flash = LANDING_FLASH_TIME;
+        g.planes.push(Plane { pos: Vec2::new(300.0, 100.0), speed: 100.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(400.0, 200.0), vel: Vec2::new(0.0, -700.0) });
+        g.update(0.1, InputState { rotate_right: true, fire: true, ..Default::default() });
+        assert_eq!(g.aim, 0.0);
+        assert_eq!(g.elapsed, 1.0);
+        assert_eq!(g.spawn_timer, 0.5);
+        assert_eq!(g.cooldown, 0.1);
+        assert_eq!(g.bullets.len(), 1);
+        assert_eq!(g.bullets[0].pos, Vec2::new(400.0, 200.0));
+        assert_eq!(g.planes[0].pos, Vec2::new(300.0, 100.0));
+        assert!((g.landing_flash - (LANDING_FLASH_TIME - 0.1)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn restart_clears_state_and_resumes() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.update(0.1, InputState { rotate_right: true, fire: true, ..Default::default() });
+        g.landed = 3;
+        g.mode = Mode::GameOver;
+        g.landing_flash = 0.3;
+        g.restart(2);
+        assert_eq!(g.mode, Mode::Playing);
+        assert_eq!(g.aim, 0.0);
+        assert_eq!(g.landed, 0);
+        assert_eq!(g.cooldown, 0.0);
+        assert_eq!(g.muzzle_flash, 0.0);
+        assert_eq!(g.elapsed, 0.0);
+        assert_eq!(g.spawn_timer, 0.0);
+        assert_eq!(g.landing_flash, 0.0);
+        assert!(g.bullets.is_empty());
+        assert!(g.planes.is_empty());
+        let mut other = Game::new(1);
+        assert_ne!(g.rng.next_u64(), other.rng.next_u64());
     }
 }
