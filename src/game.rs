@@ -13,6 +13,18 @@ pub const BULLET_SPEED: f32 = 700.0;
 pub const BULLET_RADIUS: f32 = 5.0;
 pub const OFFSCREEN_MARGIN: f32 = 20.0;
 pub const MUZZLE_FLASH_TIME: f32 = 0.06;
+pub const PLANE_HIT_RADIUS: f32 = 20.0;
+pub const PLANE_HALF_H: f32 = 22.0;
+pub const PLANE_SPAWN_X_MIN: f32 = 40.0;
+pub const PLANE_SPAWN_X_MAX: f32 = 920.0;
+pub const SPAWN_INTERVAL_START: f32 = 1.3;
+pub const SPAWN_INTERVAL_MIN: f32 = 0.5;
+pub const SPAWN_RAMP_SECS: f32 = 45.0;
+pub const FALL_SPEED_BASE: f32 = 110.0;
+pub const FALL_SPEED_RAMP: f32 = 2.5;
+pub const FALL_SPEED_JITTER: f32 = 15.0;
+pub const FALL_SPEED_MIN: f32 = 90.0;
+pub const FALL_SPEED_MAX: f32 = 280.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec2 {
@@ -125,6 +137,12 @@ pub struct Bullet {
     pub vel: Vec2,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Plane {
+    pub pos: Vec2,
+    pub speed: f32,
+}
+
 #[derive(Debug)]
 pub struct Game {
     pub mode: Mode,
@@ -133,6 +151,9 @@ pub struct Game {
     pub cooldown: f32,
     pub muzzle_flash: f32,
     pub bullets: Vec<Bullet>,
+    pub elapsed: f32,
+    pub spawn_timer: f32,
+    pub planes: Vec<Plane>,
 }
 
 impl Game {
@@ -144,6 +165,9 @@ impl Game {
             cooldown: 0.0,
             muzzle_flash: 0.0,
             bullets: Vec::new(),
+            elapsed: 0.0,
+            spawn_timer: 0.0,
+            planes: Vec::new(),
         }
     }
 
@@ -152,6 +176,9 @@ impl Game {
         if self.mode != Mode::Playing {
             return;
         }
+
+        self.elapsed += dt;
+
         match (input.rotate_left, input.rotate_right) {
             (true, false) => self.aim -= ROT_SPEED * dt,
             (false, true) => self.aim += ROT_SPEED * dt,
@@ -169,6 +196,18 @@ impl Game {
             self.muzzle_flash = MUZZLE_FLASH_TIME;
         }
 
+        self.spawn_timer -= dt;
+        while self.spawn_timer <= 0.0 {
+            let x = self.rng.range_f32(PLANE_SPAWN_X_MIN, PLANE_SPAWN_X_MAX);
+            let jitter = self.rng.range_f32(-FALL_SPEED_JITTER, FALL_SPEED_JITTER);
+            let speed = fall_speed(self.elapsed, jitter);
+            self.planes.push(Plane {
+                pos: Vec2::new(x, -PLANE_HALF_H),
+                speed,
+            });
+            self.spawn_timer += spawn_interval(self.elapsed);
+        }
+
         for b in &mut self.bullets {
             b.pos = b.pos + b.vel * dt;
         }
@@ -178,6 +217,10 @@ impl Game {
                 && b.pos.y >= -OFFSCREEN_MARGIN
                 && b.pos.y <= VIEW_H + OFFSCREEN_MARGIN
         });
+
+        for p in &mut self.planes {
+            p.pos.y += p.speed * dt;
+        }
     }
 
     pub fn aim_dir(&self) -> Vec2 {
@@ -195,6 +238,16 @@ pub fn clamp_dt(dt: f32) -> f32 {
     } else {
         dt.min(DT_MAX)
     }
+}
+
+pub fn spawn_interval(elapsed: f32) -> f32 {
+    (SPAWN_INTERVAL_START
+        - (SPAWN_INTERVAL_START - SPAWN_INTERVAL_MIN) * (elapsed / SPAWN_RAMP_SECS))
+        .clamp(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_START)
+}
+
+pub fn fall_speed(elapsed: f32, jitter: f32) -> f32 {
+    (FALL_SPEED_BASE + FALL_SPEED_RAMP * elapsed + jitter).clamp(FALL_SPEED_MIN, FALL_SPEED_MAX)
 }
 
 #[cfg(test)]
@@ -347,5 +400,53 @@ mod tests {
         assert!((g.muzzle_flash - (MUZZLE_FLASH_TIME - 0.03)).abs() < 1e-6);
         g.update(0.1, InputState::default());
         assert_eq!(g.muzzle_flash, 0.0);
+    }
+
+    #[test]
+    fn spawn_interval_and_fall_speed_follow_spec() {
+        assert!((spawn_interval(0.0) - 1.3).abs() < 1e-5);
+        assert!((spawn_interval(22.5) - 0.9).abs() < 1e-4);
+        assert!((spawn_interval(45.0) - 0.5).abs() < 1e-4);
+        assert_eq!(spawn_interval(500.0), 0.5);
+        let mut prev = spawn_interval(0.0);
+        for i in 1..=60 {
+            let cur = spawn_interval(i as f32);
+            assert!(cur <= prev && cur >= 0.5);
+            prev = cur;
+        }
+        assert!((fall_speed(0.0, 0.0) - 110.0).abs() < 1e-5);
+        assert!((fall_speed(10.0, 0.0) - 135.0).abs() < 1e-5);
+        assert_eq!(fall_speed(100.0, 0.0), 280.0);
+        assert_eq!(fall_speed(0.0, -100.0), 90.0);
+        assert_eq!(fall_speed(0.0, 250.0), 280.0);
+    }
+
+    #[test]
+    fn first_plane_spawns_and_falls_straight_down() {
+        let mut g = Game::new(1);
+        assert!(g.planes.is_empty());
+        g.update(0.01, InputState::default());
+        assert_eq!(g.planes.len(), 1);
+        let p = g.planes[0];
+        assert!((PLANE_SPAWN_X_MIN..=PLANE_SPAWN_X_MAX).contains(&p.pos.x));
+        assert!((FALL_SPEED_MIN..=FALL_SPEED_MAX).contains(&p.speed));
+        assert!(p.pos.y < 0.0);
+        g.update(0.1, InputState::default());
+        assert_eq!(g.planes.len(), 1);
+        assert_eq!(g.planes[0].pos.x, p.pos.x);
+        assert!((g.planes[0].pos.y - (p.pos.y + p.speed * 0.1)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn spawner_produces_bounded_planes_over_three_seconds() {
+        let mut g = Game::new(7);
+        for _ in 0..60 {
+            g.update(0.05, InputState::default());
+        }
+        assert!(g.planes.len() >= 2);
+        for p in &g.planes {
+            assert!((PLANE_SPAWN_X_MIN..=PLANE_SPAWN_X_MAX).contains(&p.pos.x));
+            assert!((FALL_SPEED_MIN..=FALL_SPEED_MAX).contains(&p.speed));
+        }
     }
 }
