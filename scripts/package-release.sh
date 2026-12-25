@@ -8,7 +8,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 NAME="flugabwehr-${VERSION}-linux-x86_64"
 DIST="dist"
 
-cargo build --release
+cargo build --release --locked
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT

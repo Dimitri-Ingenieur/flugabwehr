@@ -1,5 +1,8 @@
 # Flugabwehr
 
+[![CI](https://github.com/Dimitri-Ingenieur/flugabwehr/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimitri-Ingenieur/flugabwehr/actions/workflows/ci.yml)
+[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
+
 ![Flugabwehr – Spielszene mit Kanone, Flugzeugen, Geschossen und Explosion](docs/screenshot.png)
 
 Ein kleines 2D-Arcade-Spiel in Rust mit Macroquad: Feindliche Flugzeuge fallen
@@ -32,7 +35,13 @@ Alternativ lässt sich nach `cargo build --release` das Binary direkt starten:
 
 ### Aus dem Release-Archiv
 
-`scripts/package-release.sh` baut ein Archiv für Linux x86_64:
+Fertige Linux-Builds werden bei jedem Tag automatisch über GitHub Actions
+gebaut und auf der
+[Releases-Seite](https://github.com/Dimitri-Ingenieur/flugabwehr/releases)
+veröffentlicht.
+
+Das Archiv lässt sich auch lokal erzeugen – `scripts/package-release.sh` baut
+es für Linux x86_64:
 
 ```bash
 ./scripts/package-release.sh
@@ -86,6 +95,12 @@ unabhängig von der Darstellung getestet werden.
 - `docs/design.md` – Designdokument mit Regeln und technischer Architektur
 - `docs/screenshot.png` – Screenshot der Spielszene oben
 - `scripts/package-release.sh` – baut das Release-Archiv unter `dist/`
+- `.github/workflows/ci.yml` – CI-Prüfungen (Formatierung, Clippy, Tests,
+  Release-Build)
+- `.github/workflows/release.yml` – baut das Archiv bei Tags und veröffentlicht
+  es als GitHub-Release
+- `.github/dependabot.yml` – monatliche Aktualisierungsvorschläge für Cargo und
+  GitHub Actions
 - `LICENSE` – MIT-Lizenz
 
 ## Hinweise

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "Ein kleines 2D-Flugabwehr-Arcade-Spiel in Rust mit Macroquad"
 license = "MIT"
+repository = "https://github.com/Dimitri-Ingenieur/flugabwehr"
 readme = "README.md"
 
 [dependencies]
