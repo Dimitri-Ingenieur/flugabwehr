@@ -1,5 +1,14 @@
 use std::ops::{Add, Mul, Sub};
 
+pub const VIEW_W: f32 = 960.0;
+pub const VIEW_H: f32 = 720.0;
+pub const GROUND_Y: f32 = 660.0;
+pub const CANNON_PIVOT: Vec2 = Vec2::new(480.0, 648.0);
+pub const BARREL_LEN: f32 = 54.0;
+pub const AIM_LIMIT: f32 = 1.3962634;
+pub const ROT_SPEED: f32 = 2.6179939;
+pub const DT_MAX: f32 = 0.05;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec2 {
     pub x: f32,
@@ -92,6 +101,64 @@ impl Rng {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Playing,
+    GameOver,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct InputState {
+    pub rotate_left: bool,
+    pub rotate_right: bool,
+    pub fire: bool,
+}
+
+#[derive(Debug)]
+pub struct Game {
+    pub mode: Mode,
+    pub aim: f32,
+    pub rng: Rng,
+}
+
+impl Game {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            mode: Mode::Playing,
+            aim: 0.0,
+            rng: Rng::new(seed),
+        }
+    }
+
+    pub fn update(&mut self, dt: f32, input: InputState) {
+        if self.mode != Mode::Playing {
+            return;
+        }
+        match (input.rotate_left, input.rotate_right) {
+            (true, false) => self.aim -= ROT_SPEED * dt,
+            (false, true) => self.aim += ROT_SPEED * dt,
+            _ => {}
+        }
+        self.aim = self.aim.clamp(-AIM_LIMIT, AIM_LIMIT);
+    }
+
+    pub fn aim_dir(&self) -> Vec2 {
+        Vec2::new(self.aim.sin(), -self.aim.cos())
+    }
+
+    pub fn muzzle_pos(&self) -> Vec2 {
+        CANNON_PIVOT + self.aim_dir() * (BARREL_LEN + 4.0)
+    }
+}
+
+pub fn clamp_dt(dt: f32) -> f32 {
+    if !dt.is_finite() || dt <= 0.0 {
+        0.0
+    } else {
+        dt.min(DT_MAX)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,5 +194,58 @@ mod tests {
             assert!(r.range_usize(3) < 3);
         }
         assert_eq!(r.range_f32(4.0, 4.0), 4.0);
+    }
+
+    #[test]
+    fn new_game_starts_playing_aiming_up() {
+        let g = Game::new(1);
+        assert_eq!(g.mode, Mode::Playing);
+        assert_eq!(g.aim, 0.0);
+        assert_eq!(g.aim_dir(), Vec2::new(0.0, -1.0));
+    }
+
+    #[test]
+    fn aim_rotates_and_clamps() {
+        let right = InputState { rotate_right: true, ..Default::default() };
+        let left = InputState { rotate_left: true, ..Default::default() };
+        let mut g = Game::new(1);
+        g.update(0.1, right);
+        assert!((g.aim - ROT_SPEED * 0.1).abs() < 1e-5);
+        let before = g.aim;
+        g.update(0.0, right);
+        assert_eq!(g.aim, before);
+        g.update(0.1, InputState { rotate_left: true, rotate_right: true, ..Default::default() });
+        assert_eq!(g.aim, before);
+        g.update(1.0, right);
+        assert_eq!(g.aim, AIM_LIMIT);
+        let mut g = Game::new(1);
+        g.update(1.0, left);
+        assert_eq!(g.aim, -AIM_LIMIT);
+    }
+
+    #[test]
+    fn aim_dir_is_unit_and_muzzle_on_barrel() {
+        let mut g = Game::new(1);
+        g.aim = -std::f32::consts::FRAC_PI_4;
+        let d = g.aim_dir();
+        assert!(d.x < 0.0 && d.y < 0.0);
+        g.aim = std::f32::consts::FRAC_PI_4;
+        let d = g.aim_dir();
+        assert!((d.x - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+        assert!((d.y + std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+        assert!((d.length() - 1.0).abs() < 1e-5);
+        let dist = g.muzzle_pos().dist_sq(CANNON_PIVOT).sqrt();
+        assert!((dist - (BARREL_LEN + 4.0)).abs() < 1e-3);
+        let expected = CANNON_PIVOT + d * (BARREL_LEN + 4.0);
+        assert!((g.muzzle_pos() - expected).length() < 1e-3);
+    }
+
+    #[test]
+    fn clamp_dt_handles_hitches_and_bad_values() {
+        assert_eq!(clamp_dt(0.016), 0.016);
+        assert_eq!(clamp_dt(5.0), DT_MAX);
+        assert_eq!(clamp_dt(0.0), 0.0);
+        assert_eq!(clamp_dt(-1.0), 0.0);
+        assert_eq!(clamp_dt(f32::NAN), 0.0);
     }
 }
