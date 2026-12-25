@@ -27,6 +27,19 @@ pub const FALL_SPEED_MIN: f32 = 90.0;
 pub const FALL_SPEED_MAX: f32 = 280.0;
 pub const LANDINGS_TO_END: u32 = 3;
 pub const LANDING_FLASH_TIME: f32 = 0.35;
+pub const HIT_SCORE: u32 = 10;
+pub const EXPLOSION_PARTICLES: usize = 20;
+pub const PARTICLE_SPEED_MIN: f32 = 60.0;
+pub const PARTICLE_SPEED_MAX: f32 = 280.0;
+pub const PARTICLE_LIFE_MIN: f32 = 0.35;
+pub const PARTICLE_LIFE_MAX: f32 = 0.75;
+pub const PARTICLE_RADIUS_MIN: f32 = 2.0;
+pub const PARTICLE_RADIUS_MAX: f32 = 5.0;
+pub const PARTICLE_COLORS: [[f32; 3]; 3] = [
+    [1.0, 0.8470588, 0.4],
+    [1.0, 0.6235294, 0.2627451],
+    [1.0, 0.3019608, 0.3019608],
+];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vec2 {
@@ -145,6 +158,22 @@ pub struct Plane {
     pub speed: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Particle {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub age: f32,
+    pub lifetime: f32,
+    pub radius: f32,
+    pub color: [f32; 3],
+}
+
+impl Particle {
+    pub fn alpha(&self) -> f32 {
+        (1.0 - self.age / self.lifetime).clamp(0.0, 1.0)
+    }
+}
+
 #[derive(Debug)]
 pub struct Game {
     pub mode: Mode,
@@ -158,6 +187,8 @@ pub struct Game {
     pub planes: Vec<Plane>,
     pub landed: u32,
     pub landing_flash: f32,
+    pub score: u32,
+    pub particles: Vec<Particle>,
 }
 
 impl Game {
@@ -174,6 +205,8 @@ impl Game {
             planes: Vec::new(),
             landed: 0,
             landing_flash: 0.0,
+            score: 0,
+            particles: Vec::new(),
         }
     }
 
@@ -184,6 +217,7 @@ impl Game {
     pub fn update(&mut self, dt: f32, input: InputState) {
         self.muzzle_flash = (self.muzzle_flash - dt).max(0.0);
         self.landing_flash = (self.landing_flash - dt).max(0.0);
+        self.update_particles(dt);
         if self.mode != Mode::Playing {
             return;
         }
@@ -232,7 +266,76 @@ impl Game {
         for p in &mut self.planes {
             p.pos.y += p.speed * dt;
         }
+        self.handle_collisions();
         self.handle_landings();
+    }
+
+    fn spawn_explosion(&mut self, pos: Vec2) {
+        for _ in 0..EXPLOSION_PARTICLES {
+            let angle = self.rng.range_f32(0.0, std::f32::consts::TAU);
+            let speed = self.rng.range_f32(PARTICLE_SPEED_MIN, PARTICLE_SPEED_MAX);
+            let lifetime = self.rng.range_f32(PARTICLE_LIFE_MIN, PARTICLE_LIFE_MAX);
+            let radius = self.rng.range_f32(PARTICLE_RADIUS_MIN, PARTICLE_RADIUS_MAX);
+            let color = PARTICLE_COLORS[self.rng.range_usize(PARTICLE_COLORS.len())];
+            self.particles.push(Particle {
+                pos,
+                vel: Vec2::new(angle.cos(), angle.sin()) * speed,
+                age: 0.0,
+                lifetime,
+                radius,
+                color,
+            });
+        }
+    }
+
+    fn handle_collisions(&mut self) {
+        let hit_radius = BULLET_RADIUS + PLANE_HIT_RADIUS;
+        let hit_radius_sq = hit_radius * hit_radius;
+        let mut bullets_hit = vec![false; self.bullets.len()];
+        let mut planes_hit = vec![false; self.planes.len()];
+        for (bi, bullet) in self.bullets.iter().enumerate() {
+            for (pi, plane) in self.planes.iter().enumerate() {
+                if !planes_hit[pi] && bullet.pos.dist_sq(plane.pos) <= hit_radius_sq {
+                    bullets_hit[bi] = true;
+                    planes_hit[pi] = true;
+                    break;
+                }
+            }
+        }
+
+        let exploded: Vec<Vec2> = self
+            .planes
+            .iter()
+            .zip(&planes_hit)
+            .filter(|(_, &hit)| hit)
+            .map(|(plane, _)| plane.pos)
+            .collect();
+
+        let mut bi = 0;
+        self.bullets.retain(|_| {
+            let hit = bullets_hit[bi];
+            bi += 1;
+            !hit
+        });
+        let mut pi = 0;
+        self.planes.retain(|_| {
+            let hit = planes_hit[pi];
+            pi += 1;
+            !hit
+        });
+
+        for pos in exploded {
+            self.score += HIT_SCORE;
+            self.spawn_explosion(pos);
+        }
+    }
+
+    fn update_particles(&mut self, dt: f32) {
+        for p in &mut self.particles {
+            p.age += dt;
+            p.pos = p.pos + p.vel * dt;
+        }
+        self.particles.retain(|p| p.age < p.lifetime);
     }
 
     fn handle_landings(&mut self) {
@@ -571,5 +674,149 @@ mod tests {
         assert!(g.planes.is_empty());
         let mut other = Game::new(1);
         assert_ne!(g.rng.next_u64(), other.rng.next_u64());
+    }
+
+    #[test]
+    fn bullet_hits_plane_scores_and_spawns_particles() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(500.0, 300.0), vel: Vec2::new(0.0, 0.0) });
+        g.update(0.01, InputState::default());
+        assert!(g.planes.is_empty());
+        assert!(g.bullets.is_empty());
+        assert_eq!(g.score, HIT_SCORE);
+        assert_eq!(g.particles.len(), EXPLOSION_PARTICLES);
+        for p in &g.particles {
+            assert_eq!(p.age, 0.0);
+            assert!((PARTICLE_LIFE_MIN..=PARTICLE_LIFE_MAX).contains(&p.lifetime));
+            assert!((PARTICLE_RADIUS_MIN..=PARTICLE_RADIUS_MAX).contains(&p.radius));
+            let speed = p.vel.length();
+            assert!((PARTICLE_SPEED_MIN - 1e-3..=PARTICLE_SPEED_MAX + 1e-3).contains(&speed));
+            assert!(PARTICLE_COLORS.contains(&p.color));
+        }
+        assert!((g.particles[0].alpha() - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn non_overlapping_bullet_misses() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(500.0, 340.0), vel: Vec2::new(0.0, 0.0) });
+        g.update(0.01, InputState::default());
+        assert_eq!(g.score, 0);
+        assert_eq!(g.planes.len(), 1);
+        assert_eq!(g.bullets.len(), 1);
+        assert!(g.particles.is_empty());
+    }
+
+    #[test]
+    fn one_plane_only_scores_once_with_two_bullets() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(500.0, 300.0), vel: Vec2::new(0.0, 0.0) });
+        g.bullets.push(Bullet { pos: Vec2::new(500.0, 300.0), vel: Vec2::new(0.0, 0.0) });
+        g.update(0.01, InputState::default());
+        assert_eq!(g.score, HIT_SCORE);
+        assert!(g.planes.is_empty());
+        assert_eq!(g.particles.len(), EXPLOSION_PARTICLES);
+        assert_eq!(g.bullets.len(), 1);
+    }
+
+    #[test]
+    fn hit_takes_priority_over_landing_in_same_frame() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H), speed: 0.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(500.0, GROUND_Y - PLANE_HALF_H), vel: Vec2::new(0.0, 0.0) });
+        g.update(0.01, InputState::default());
+        assert_eq!(g.score, HIT_SCORE);
+        assert_eq!(g.landed, 0);
+        assert_eq!(g.mode, Mode::Playing);
+        assert!(g.planes.is_empty());
+        assert_eq!(g.particles.len(), EXPLOSION_PARTICLES);
+    }
+
+    #[test]
+    fn hit_detected_at_max_frame_step() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.planes.push(Plane { pos: Vec2::new(500.0, 300.0), speed: 0.0 });
+        g.bullets.push(Bullet { pos: Vec2::new(500.0, 358.0), vel: Vec2::new(0.0, -BULLET_SPEED) });
+        g.update(DT_MAX, InputState::default());
+        assert_eq!(g.score, HIT_SCORE);
+        assert!(g.planes.is_empty());
+        assert!(g.bullets.is_empty());
+    }
+
+    #[test]
+    fn particles_age_move_and_expire() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.particles.push(Particle {
+            pos: Vec2::new(100.0, 100.0),
+            vel: Vec2::new(100.0, 0.0),
+            age: 0.0,
+            lifetime: 0.5,
+            radius: 3.0,
+            color: PARTICLE_COLORS[0],
+        });
+        g.update(0.2, InputState::default());
+        assert_eq!(g.particles.len(), 1);
+        assert!((g.particles[0].age - 0.2).abs() < 1e-6);
+        assert!((g.particles[0].pos.x - 120.0).abs() < 1e-3);
+        assert!((g.particles[0].alpha() - 0.6).abs() < 1e-5);
+        g.update(0.4, InputState::default());
+        assert!(g.particles.is_empty());
+        let old = Particle {
+            pos: Vec2::new(0.0, 0.0),
+            vel: Vec2::new(0.0, 0.0),
+            age: 2.0,
+            lifetime: 1.0,
+            radius: 2.0,
+            color: PARTICLE_COLORS[0],
+        };
+        assert_eq!(old.alpha(), 0.0);
+    }
+
+    #[test]
+    fn particles_keep_fading_in_game_over() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.mode = Mode::GameOver;
+        g.particles.push(Particle {
+            pos: Vec2::new(100.0, 100.0),
+            vel: Vec2::new(50.0, 0.0),
+            age: 0.0,
+            lifetime: 1.0,
+            radius: 3.0,
+            color: PARTICLE_COLORS[0],
+        });
+        g.update(0.1, InputState::default());
+        assert_eq!(g.particles.len(), 1);
+        assert!((g.particles[0].age - 0.1).abs() < 1e-6);
+        assert!((g.particles[0].pos.x - 105.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn restart_clears_particles_and_resumes() {
+        let mut g = Game::new(1);
+        g.spawn_timer = 1000.0;
+        g.spawn_explosion(Vec2::new(480.0, 300.0));
+        g.score = 10;
+        g.landed = 3;
+        g.mode = Mode::GameOver;
+        g.landing_flash = 0.35;
+        assert_eq!(g.particles.len(), EXPLOSION_PARTICLES);
+        g.restart(99);
+        assert_eq!(g.mode, Mode::Playing);
+        assert!(g.particles.is_empty());
+        assert_eq!(g.score, 0);
+        assert_eq!(g.landed, 0);
+        assert_eq!(g.landing_flash, 0.0);
+        g.update(0.01, InputState::default());
+        assert_eq!(g.planes.len(), 1);
     }
 }
