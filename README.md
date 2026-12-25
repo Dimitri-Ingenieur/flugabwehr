@@ -1,21 +1,24 @@
 # Flugabwehr
 
-## Was ist das?
+![Flugabwehr – Spielszene mit Kanone, Flugzeugen, Geschossen und Explosion](docs/screenshot.png)
 
-Flugabwehr ist ein kleines 2D-Arcade-Spiel in Rust mit Macroquad. Feindliche
-Flugzeuge fallen frontal und rein senkrecht von oben nach unten. Eine Kanone am
-Boden wird mit den Pfeiltasten gedreht und schießt mit der Leertaste. Treffer
-lassen das Flugzeug in einer Partikelexplosion vergehen und bringen Punkte.
-Nach drei Landungen ist das Spiel vorbei.
+Ein kleines 2D-Arcade-Spiel in Rust mit Macroquad: Feindliche Flugzeuge fallen
+frontal und rein senkrecht von oben nach unten. Eine Kanone am Boden wird mit
+den Pfeiltasten gedreht und schießt mit der Leertaste. Treffer lassen das
+Flugzeug in einer Partikelexplosion vergehen und bringen Punkte. Nach drei
+Landungen ist das Spiel vorbei.
 
 ## Voraussetzungen
 
 - Linux mit X11 und OpenGL-Runtime-Bibliotheken
-- Rust und Cargo (Edition 2021)
+- Rust und Cargo (Edition 2021) – nur für den Build aus dem Quellcode; das
+  vorgebaute Release-Archiv läuft ohne Rust
 - Für den ersten Build ist eine Verbindung zu crates.io nötig, um Macroquad
   und seine Abhängigkeiten zu laden; danach läuft das Spiel ohne Netzwerk.
 
 ## Starten
+
+### Aus dem Quellcode
 
 ```bash
 cargo run --release
@@ -26,6 +29,20 @@ Alternativ lässt sich nach `cargo build --release` das Binary direkt starten:
 ```bash
 ./target/release/flugabwehr
 ```
+
+### Aus dem Release-Archiv
+
+`scripts/package-release.sh` baut ein Archiv für Linux x86_64:
+
+```bash
+./scripts/package-release.sh
+# -> dist/flugabwehr-0.1.0-linux-x86_64.tar.gz (+ .sha256)
+tar xzf dist/flugabwehr-0.1.0-linux-x86_64.tar.gz
+./flugabwehr-0.1.0-linux-x86_64/flugabwehr
+```
+
+Das Archiv enthält das Binary, `README.md` und `LICENSE`; `dist/` wird nicht
+versioniert.
 
 ## Steuerung
 
@@ -66,7 +83,10 @@ unabhängig von der Darstellung getestet werden.
 - `src/render.rs` – sämtliche Zeichenfunktionen für Himmel, Boden, Kanone,
   Flugzeuge, Geschosse, Partikel und HUD
 - `Cargo.toml` / `Cargo.lock` – Paket und Abhängigkeiten
-- `docs/` – Design- und Planungsdokumente
+- `docs/design.md` – Designdokument mit Regeln und technischer Architektur
+- `docs/screenshot.png` – Screenshot der Spielszene oben
+- `scripts/package-release.sh` – baut das Release-Archiv unter `dist/`
+- `LICENSE` – MIT-Lizenz
 
 ## Hinweise
 
@@ -74,3 +94,7 @@ unabhängig von der Darstellung getestet werden.
 - Es werden **keine externen Assets** verwendet; alle Grafiken werden
   prozedural gezeichnet.
 - Es gibt **keine Highscores** und keine Speicherung von Spielständen.
+
+## Lizenz
+
+MIT – siehe [LICENSE](LICENSE). Copyright (c) 2026 Dimitri-Ingenieur.

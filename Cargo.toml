@@ -2,6 +2,9 @@
 name = "flugabwehr"
 version = "0.1.0"
 edition = "2021"
+description = "Ein kleines 2D-Flugabwehr-Arcade-Spiel in Rust mit Macroquad"
+license = "MIT"
+readme = "README.md"
 
 [dependencies]
 macroquad = "0.4.16"

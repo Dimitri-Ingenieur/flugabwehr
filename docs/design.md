@@ -1,15 +1,13 @@
 # Flugabwehr – Design-Dokument
 
 - **Datum:** 2026-12-25
-- **Status:** Entwurf zur Abnahme
-- **Projektort:** `/home/dima/Testumgebung`
+- **Status:** Umgesetzt (Version 0.1.0)
 - **Stack:** Rust 1.96, Macroquad 0.4, Linux/X11
 
 ## Absicht und Warum
 
 Ein kleines, sofort spielbares 2D-Arcade-Spiel für den Linux-Desktop, komplett in
-Rust und direkt im leeren Ordner `~/Testumgebung`. Feindliche Flugzeuge fallen
-von oben herab und wollen landen. Unten steht eine Kanone, die man mit den
+Rust. Feindliche Flugzeuge fallen von oben herab und wollen landen. Unten steht eine Kanone, die man mit den
 Pfeiltasten dreht und mit der Leertaste abfeuert. Ein Treffer lässt das Flugzeug
 explodieren. Sobald drei Flugzeuge gelandet sind, ist das Spiel zu Ende.
 
@@ -65,7 +63,7 @@ Ein Ergebnis gilt als Fehlschlag, wenn:
 ## Vom Auftraggeber entschieden
 
 - Sprache: Rust.
-- Zielsystem: Linux, Projekt im Ordner `/home/dima/Testumgebung`.
+- Zielsystem: Linux.
 - Feindliche Flugzeuge fallen von oben nach unten und versuchen zu landen.
   Man sieht sie von vorne (Frontalansicht); sie fallen rein senkrecht von oben
   nach unten und bewegen sich nicht von links nach rechts.
@@ -302,9 +300,8 @@ Skizze des Bildschirms:
 
 ## Technische Architektur
 
-- **Projekt:** Cargo-Binärprojekt direkt in `/home/dima/Testumgebung`,
-  Paketname `flugabwehr`, Edition 2021. Ein Git-Repository wird angelegt;
-  `/target` kommt in `.gitignore`.
+- **Projekt:** Cargo-Binärprojekt, Paketname `flugabwehr`, Edition 2021.
+  `/target` und `/dist` stehen in `.gitignore`.
 - **Abhängigkeiten:** nur `macroquad = "0.4.16"` (Standardfeatures; Audio ist
   nicht aktiv und wird nicht gebraucht). Keine weiteren Crates; Tests nutzen
   `cargo test` ohne Zusatzabhängigkeiten.

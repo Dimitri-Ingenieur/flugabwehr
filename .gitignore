@@ -1,1 +1,6 @@
 /target
+/dist
+
+# Lokale Tool-Konfiguration und Scratch-Verzeichnisse
+.claude/settings.local.json
+.superpowers/
